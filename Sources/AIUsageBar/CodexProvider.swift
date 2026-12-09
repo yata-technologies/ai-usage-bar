@@ -28,7 +28,7 @@ enum CodexProvider {
                 s.plan.map { u.plan = $0 }
                 u.windows = s.windows
                 u.fetchedAt = s.at
-                u.source = "Codex のセッション記録"
+                u.source = L("Codex のセッション記録", "Codex session logs")
             } else {
                 u.error = error.localizedDescription
             }
@@ -40,11 +40,13 @@ enum CodexProvider {
         let url = home.appendingPathComponent("auth.json")
         guard let data = try? Data(contentsOf: url),
               let auth = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw UsageError.message("Codex にログインしていません（\(url.path) がありません）")
+            throw UsageError.message(L("Codex にログインしていません（\(url.path) がありません）",
+                                   "Not logged in to Codex (\(url.path) not found)"))
         }
         guard let tokens = auth["tokens"] as? [String: Any],
               let token = tokens["access_token"] as? String else {
-            throw UsageError.message("Codex が API キーでログインしています（プランの上限はありません）")
+            throw UsageError.message(L("Codex が API キーでログインしています（プランの上限はありません）",
+                                   "Codex is logged in with an API key (no plan limits)"))
         }
         var headers = ["Authorization": "Bearer \(token)", "User-Agent": "ai-usage-bar"]
         if let acct = tokens["account_id"] as? String { headers["ChatGPT-Account-Id"] = acct }

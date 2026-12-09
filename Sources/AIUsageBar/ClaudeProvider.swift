@@ -15,10 +15,10 @@ enum ClaudeProvider {
             let cred = try readCredential()
             u.plan = cred["subscriptionType"] as? String
             if let exp = num(cred["expiresAt"]), Date(timeIntervalSince1970: exp / 1000) < Date() {
-                throw UsageError.message("ログインの期限切れ。Claude Code を一度起動してください")
+                throw UsageError.message(L("ログインの期限切れ。Claude Code を一度起動してください", "Login expired. Launch Claude Code once to renew it"))
             }
             guard let token = cred["accessToken"] as? String else {
-                throw UsageError.message("キーチェーンにトークンがありません")
+                throw UsageError.message(L("キーチェーンにトークンがありません", "No token in the keychain"))
             }
             let json = try await getJSON(endpoint, headers: [
                 "Authorization": "Bearer \(token)",
@@ -45,11 +45,11 @@ enum ClaudeProvider {
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         guard p.terminationStatus == 0 else {
-            throw UsageError.message("Claude Code のログイン情報がキーチェーンにありません")
+            throw UsageError.message(L("Claude Code のログイン情報がキーチェーンにありません", "Claude Code login not found in the keychain"))
         }
         guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let oauth = obj["claudeAiOauth"] as? [String: Any] else {
-            throw UsageError.message("キーチェーンの内容を読めません")
+            throw UsageError.message(L("キーチェーンの内容を読めません", "Could not read the keychain item"))
         }
         return oauth
     }
@@ -67,9 +67,10 @@ enum ClaudeProvider {
                 )
             }
         }
+        let weekly = L("週", "Weekly")
         let legacy: [(String, String)] = [
-            ("five_hour", "5時間"), ("seven_day", "週（全体）"),
-            ("seven_day_opus", "週（Opus）"), ("seven_day_sonnet", "週（Sonnet）"),
+            ("five_hour", L("5時間", "5-hour")), ("seven_day", scoped(weekly, L("全体", "all"))),
+            ("seven_day_opus", scoped(weekly, "Opus")), ("seven_day_sonnet", scoped(weekly, "Sonnet")),
         ]
         return legacy.compactMap { key, label in
             guard let w = json[key] as? [String: Any], let pct = num(w["utilization"]) else { return nil }
@@ -82,15 +83,20 @@ enum ClaudeProvider {
         let group = l["group"] as? String ?? ""
         let base: String
         switch group {
-        case "weekly": base = "週"
-        case "session", "five_hour", "hourly": base = "5時間"
-        case "daily": base = "1日"
+        case "weekly": base = L("週", "Weekly")
+        case "session", "five_hour", "hourly": base = L("5時間", "5-hour")
+        case "daily": base = L("1日", "Daily")
         default: base = group.isEmpty ? kind : group
         }
         let scope = l["scope"] as? [String: Any]
         let model = (scope?["model"] as? [String: Any])?["display_name"] as? String
         let surface = (scope?["surface"] as? [String: Any])?["display_name"] as? String
-        if let s = model ?? surface { return "\(base)（\(s)）" }
-        return kind.hasSuffix("_all") ? "\(base)（全体）" : base
+        if let s = model ?? surface { return scoped(base, s) }
+        return kind.hasSuffix("_all") ? scoped(base, L("全体", "all")) : base
+    }
+
+    /// 「週（Opus）」/「Weekly (Opus)」の形にする。
+    static func scoped(_ base: String, _ scope: String) -> String {
+        L("\(base)（\(scope)）", "\(base) (\(scope))")
     }
 }
