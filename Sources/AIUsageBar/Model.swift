@@ -1,0 +1,98 @@
+import Foundation
+
+/// 1つの上限枠（5時間・週など）の使用率。
+struct UsageWindow {
+    var label: String
+    var percent: Double
+    var resetsAt: Date?
+    /// その枠が今の利用に効いているか。false はメニューに薄く出し、メニューバーの値には使わない。
+    var active: Bool = true
+}
+
+/// 1つのサービス（Claude / OpenAI）の取得結果。
+struct ProviderUsage {
+    var name: String
+    var short: String
+    var plan: String?
+    var windows: [UsageWindow] = []
+    var source: String = ""
+    var fetchedAt = Date()
+    var error: String?
+
+    /// メニューバーに出す値。効いている枠のうち最大のもの。
+    var headline: Double? {
+        let active = windows.filter(\.active)
+        return (active.isEmpty ? windows : active).map(\.percent).max()
+    }
+}
+
+/// 期限を過ぎた枠は 0% として扱う（取得元が古い場合に備える）。
+func normalized(_ w: UsageWindow, now: Date = Date()) -> UsageWindow {
+    guard let r = w.resetsAt, r < now else { return w }
+    var c = w
+    c.percent = 0
+    c.resetsAt = nil
+    return c
+}
+
+func windowLabel(seconds: Double) -> String {
+    switch Int(seconds) {
+    case 18_000: return "5時間"
+    case 86_400: return "1日"
+    case 604_800: return "週"
+    default:
+        let h = seconds / 3600
+        return h >= 24 ? "\(Int(h / 24))日" : "\(Int(h))時間"
+    }
+}
+
+func parseISODate(_ s: String?) -> Date? {
+    guard let s else { return nil }
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let d = f.date(from: s) { return d }
+    f.formatOptions = [.withInternetDateTime]
+    return f.date(from: s)
+}
+
+enum UsageError: LocalizedError {
+    case message(String)
+    var errorDescription: String? {
+        if case .message(let m) = self { return m }
+        return nil
+    }
+}
+
+/// HTTP GET して JSON の辞書を返す。
+func getJSON(_ url: URL, headers: [String: String]) async throws -> [String: Any] {
+    var req = URLRequest(url: url, timeoutInterval: 15)
+    for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+    let (data, resp) = try await URLSession.shared.data(for: req)
+    let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+    if status == 401 || status == 403 {
+        throw UsageError.message("認証が切れています（HTTP \(status)）")
+    }
+    guard (200..<300).contains(status) else {
+        throw UsageError.message("HTTP \(status)")
+    }
+    guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        throw UsageError.message("応答が JSON の辞書ではありません")
+    }
+    return obj
+}
+
+func num(_ v: Any?) -> Double? {
+    switch v {
+    case let d as Double: return d
+    case let i as Int: return Double(i)
+    case let n as NSNumber: return n.doubleValue
+    case let s as String: return Double(s)
+    default: return nil
+    }
+}
+
+func shortTime(from d: Date) -> String {
+    let f = DateFormatter()
+    f.dateFormat = "M/d HH:mm"
+    return f.string(from: d)
+}
