@@ -8,6 +8,7 @@ C 18% · O 0%      ← highest active limit per provider (orange at 70%, red at 
 
 Click it to see every window (5-hour, weekly, per-model) with a progress bar, reset time and time remaining.
 It refreshes every 5 minutes, and when you open the menu if the data is older than a minute.
+The UI is in Japanese when Japanese is your first preferred language in macOS, otherwise English.
 
 [日本語は下にあります](#日本語)
 
@@ -47,6 +48,7 @@ A provider you are not signed in to just shows `–`.
 
 ```sh
 swift build && .build/debug/AIUsageBar --print   # fetch only
+.build/debug/AIUsageBar --print -AppleLanguages '(ja)'   # try another language
 scripts/bundle.sh && open dist/AIUsageBar.app    # build the .app and run it
 ```
 
@@ -60,6 +62,7 @@ in [`yata-technologies/homebrew-apps`](https://github.com/yata-technologies/home
 Claude と OpenAI（ChatGPT プランの Codex）の**プラン上限に対する使用率**を macOS のメニューバーに出します。
 メニューバーには各サービスで効いている枠のうち最大の値（70% で橙・90% で赤）、クリックすると枠ごと（5時間・週・モデル別）の
 使用率・リセット時刻・残り時間が出ます。5分ごと、およびメニューを開いたとき（前回から1分以上たっていれば）に取り直します。
+表示は macOS の優先言語の先頭が日本語なら日本語、それ以外は英語です。
 
 ### 入れ方
 

@@ -37,12 +37,12 @@ func normalized(_ w: UsageWindow, now: Date = Date()) -> UsageWindow {
 
 func windowLabel(seconds: Double) -> String {
     switch Int(seconds) {
-    case 18_000: return "5時間"
-    case 86_400: return "1日"
-    case 604_800: return "週"
+    case 18_000: return L("5時間", "5-hour")
+    case 86_400: return L("1日", "Daily")
+    case 604_800: return L("週", "Weekly")
     default:
         let h = seconds / 3600
-        return h >= 24 ? "\(Int(h / 24))日" : "\(Int(h))時間"
+        return h >= 24 ? L("\(Int(h / 24))日", "\(Int(h / 24))-day") : L("\(Int(h))時間", "\(Int(h))-hour")
     }
 }
 
@@ -70,13 +70,13 @@ func getJSON(_ url: URL, headers: [String: String]) async throws -> [String: Any
     let (data, resp) = try await URLSession.shared.data(for: req)
     let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
     if status == 401 || status == 403 {
-        throw UsageError.message("認証が切れています（HTTP \(status)）")
+        throw UsageError.message(L("認証が切れています（HTTP \(status)）", "Authentication expired (HTTP \(status))"))
     }
     guard (200..<300).contains(status) else {
         throw UsageError.message("HTTP \(status)")
     }
     guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        throw UsageError.message("応答が JSON の辞書ではありません")
+        throw UsageError.message(L("応答が JSON の辞書ではありません", "Response is not a JSON object"))
     }
     return obj
 }

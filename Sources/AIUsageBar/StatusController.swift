@@ -71,10 +71,10 @@ final class StatusController: NSObject, NSMenuDelegate {
     private func rebuildMenu() {
         menu.removeAllItems()
         if results.isEmpty {
-            menu.addItem(withTitle: "取得中…", action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: L("取得中…", "Loading…"), action: nil, keyEquivalent: "")
         }
         for r in results {
-            let title = r.plan.map { "\(r.name)（\($0)）" } ?? r.name
+            let title = r.plan.map { L("\(r.name)（\($0)）", "\(r.name) (\($0))") } ?? r.name
             let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             header.attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
             menu.addItem(header)
@@ -89,17 +89,18 @@ final class StatusController: NSObject, NSMenuDelegate {
                 menu.addItem(row)
             }
             if r.error == nil && r.windows.isEmpty {
-                menu.addItem(note("上限の情報がありません"))
+                menu.addItem(note(L("上限の情報がありません", "No limit information")))
             }
             if !r.source.isEmpty {
-                menu.addItem(note("\(r.source) · \(shortTime(from: r.fetchedAt)) 時点"))
+                let at = shortTime(from: r.fetchedAt)
+                menu.addItem(note(L("\(r.source) · \(at) 時点", "\(r.source) · as of \(at)")))
             }
             menu.addItem(.separator())
         }
-        let reload = NSMenuItem(title: "今すぐ更新", action: #selector(reloadNow), keyEquivalent: "r")
+        let reload = NSMenuItem(title: L("今すぐ更新", "Refresh Now"), action: #selector(reloadNow), keyEquivalent: "r")
         reload.target = self
         menu.addItem(reload)
-        let quit = NSMenuItem(title: "終了", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: L("終了", "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
     }
 
@@ -132,7 +133,8 @@ struct WindowRow: View {
                 .tint(Color(nsColor: StatusController.color(for: window.percent) == .labelColor
                     ? .controlAccentColor : StatusController.color(for: window.percent)))
             if let r = window.resetsAt {
-                Text("\(shortTime(from: r)) にリセット（あと\(remaining(r))）")
+                Text(L("\(shortTime(from: r)) にリセット（あと\(remaining(r))）",
+                       "Resets \(shortTime(from: r)) (in \(remaining(r)))"))
                     .font(.system(size: 10)).foregroundStyle(.secondary)
             }
         }
@@ -144,8 +146,8 @@ struct WindowRow: View {
     func remaining(_ d: Date) -> String {
         let s = max(0, Int(d.timeIntervalSinceNow))
         let days = s / 86_400, h = (s % 86_400) / 3600, m = (s % 3600) / 60
-        if days > 0 { return "\(days)日\(h)時間" }
-        if h > 0 { return "\(h)時間\(m)分" }
-        return "\(m)分"
+        if days > 0 { return L("\(days)日\(h)時間", "\(days)d \(h)h") }
+        if h > 0 { return L("\(h)時間\(m)分", "\(h)h \(m)m") }
+        return L("\(m)分", "\(m)m")
     }
 }
