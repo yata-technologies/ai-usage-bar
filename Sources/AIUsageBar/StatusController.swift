@@ -16,7 +16,8 @@ final class StatusController: NSObject, NSMenuDelegate {
         super.init()
         menu.delegate = self
         item.menu = menu
-        item.button?.title = "C – · O –"
+        item.button?.imagePosition = .imageOnly
+        item.button?.image = Self.gauge([nil, nil])
         rebuildMenu()
         timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.refresh() }
@@ -32,7 +33,7 @@ final class StatusController: NSObject, NSMenuDelegate {
         async let o = CodexProvider.fetch()
         results = await [c, o]
         lastRefresh = Date()
-        updateTitle()
+        updateIcon()
         rebuildMenu()
     }
 
@@ -43,28 +44,42 @@ final class StatusController: NSObject, NSMenuDelegate {
         }
     }
 
-    private func updateTitle() {
-        let s = NSMutableAttributedString()
-        for (i, r) in results.enumerated() {
-            if i > 0 { s.append(NSAttributedString(string: " · ")) }
-            let text: String
-            var color = NSColor.labelColor
-            if let h = r.headline {
-                text = "\(r.short) \(Int(h.rounded()))%"
-                color = Self.color(for: h)
-            } else {
-                text = "\(r.short) –"
-                color = .secondaryLabelColor
-            }
-            s.append(NSAttributedString(string: text, attributes: [
-                .foregroundColor: color,
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
-            ]))
-        }
-        item.button?.attributedTitle = s
+    /// メニューバーは幅を取らないよう、数字ではなく小さなゲージだけを出す。
+    /// 上が Claude、下が OpenAI。数値はツールチップとメニューで見る。
+    private func updateIcon() {
+        item.button?.image = Self.gauge(results.map(\.headline))
+        item.button?.toolTip = results.map { r in
+            "\(r.name) " + (r.headline.map { "\(Int($0.rounded()))%" } ?? "–")
+        }.joined(separator: "\n")
     }
 
-    static func color(for pct: Double) -> NSColor {
+    /// サービスごとに横棒を1本ずつ縦に積んだアイコン。取れていないサービスは枠だけ薄く出す。
+    /// 描画は表示のたびに走るので、labelColor はメニューバーの明暗に合わせて解決される。
+    static func gauge(_ values: [Double?]) -> NSImage {
+        let w: CGFloat = 22, barH: CGFloat = 6, gap: CGFloat = 2
+        let n = max(values.count, 1)
+        let h = CGFloat(n) * barH + CGFloat(n - 1) * gap
+        let img = NSImage(size: NSSize(width: w, height: h), flipped: true) { _ in
+            for (i, v) in values.enumerated() {
+                let y = CGFloat(i) * (barH + gap)
+                let frame = NSRect(x: 0.5, y: y + 0.5, width: w - 1, height: barH - 1)
+                let outline = NSBezierPath(roundedRect: frame, xRadius: 2, yRadius: 2)
+                outline.lineWidth = 1
+                NSColor.labelColor.withAlphaComponent(v == nil ? 0.3 : 0.7).setStroke()
+                outline.stroke()
+                guard let v, v > 0 else { continue }
+                let fill = NSRect(x: 0.5, y: y + 0.5,
+                                  width: max(2, (w - 1) * min(v, 100) / 100), height: barH - 1)
+                color(for: v).setFill()
+                NSBezierPath(roundedRect: fill, xRadius: 2, yRadius: 2).fill()
+            }
+            return true
+        }
+        img.accessibilityDescription = "AI usage"
+        return img
+    }
+
+    nonisolated static func color(for pct: Double) -> NSColor {
         pct >= 90 ? .systemRed : pct >= 70 ? .systemOrange : .labelColor
     }
 
