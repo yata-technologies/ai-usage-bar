@@ -13,6 +13,7 @@ C 18% · O 0%        ← 各サービスで効いている枠のうち最大の�
 
 ```bash
 brew tap yata-technologies/ai-usage-bar https://github.com/yata-technologies/ai-usage-bar
+brew trust yata-technologies/ai-usage-bar   # 新しい Homebrew は外部の tap を信頼するまで読まない
 brew install ai-usage-bar
 brew services start ai-usage-bar     # メニューバーに常駐（ログイン時にも起動）
 ai-usage-bar --print                 # 端末で確かめる
