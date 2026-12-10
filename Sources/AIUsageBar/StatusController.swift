@@ -97,18 +97,16 @@ final class StatusController: NSObject, NSMenuDelegate {
                 menu.addItem(note("⚠︎ \(e)"))
             }
             for w in r.windows.map({ normalized($0) }) {
-                let row = NSMenuItem()
-                let host = NSHostingView(rootView: WindowRow(window: w))
-                host.frame = NSRect(x: 0, y: 0, width: 280, height: 40)
-                row.view = host
-                menu.addItem(row)
+                menu.addItem(viewItem(WindowRow(window: w)))
             }
             if r.error == nil && r.windows.isEmpty {
                 menu.addItem(note(L("上限の情報がありません", "No limit information")))
             }
             if !r.source.isEmpty {
                 let at = shortTime(from: r.fetchedAt)
-                menu.addItem(note(L("\(r.source) · \(at) 時点", "\(r.source) · as of \(at)")))
+                let n = note(L("\(at) 時点", "As of \(at)"))
+                n.toolTip = r.source
+                menu.addItem(n)
             }
             menu.addItem(.separator())
         }
@@ -119,14 +117,23 @@ final class StatusController: NSObject, NSMenuDelegate {
         menu.addItem(quit)
     }
 
+    /// 補足の行。長い文（エラーなど）はメニューを広げず、幅に収まるよう折り返す。
     private func note(_ text: String) -> NSMenuItem {
-        let i = NSMenuItem(title: text, action: nil, keyEquivalent: "")
-        i.attributedTitle = NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: 11),
-            .foregroundColor: NSColor.secondaryLabelColor,
-        ])
+        viewItem(NoteRow(text: text))
+    }
+
+    /// SwiftUI の行を、メニューの幅（menuWidth）に合わせた高さで載せる。
+    private func viewItem(_ view: some View) -> NSMenuItem {
+        let host = NSHostingView(rootView: view.frame(width: Self.menuWidth, alignment: .leading))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let i = NSMenuItem()
+        i.view = host
         return i
     }
+
+    /// メニューの幅。行はこの幅で描き、収まらない文は折り返す。
+    nonisolated static let menuWidth: CGFloat = 200
+    nonisolated static let rowPadding: CGFloat = 14
 
     @objc private func reloadNow() {
         Task { await refresh() }
@@ -137,7 +144,7 @@ struct WindowRow: View {
     let window: UsageWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(window.label)
                 Spacer()
@@ -148,12 +155,11 @@ struct WindowRow: View {
                 .tint(Color(nsColor: StatusController.color(for: window.percent) == .labelColor
                     ? .controlAccentColor : StatusController.color(for: window.percent)))
             if let r = window.resetsAt {
-                Text(L("\(shortTime(from: r)) にリセット（あと\(remaining(r))）",
-                       "Resets \(shortTime(from: r)) (in \(remaining(r)))"))
-                    .font(.system(size: 10)).foregroundStyle(.secondary)
+                Text("↻ \(shortTime(from: r)) · " + L("あと\(remaining(r))", "in \(remaining(r))"))
+                    .font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, StatusController.rowPadding)
         .padding(.vertical, 2)
         .opacity(window.active ? 1 : 0.5)
     }
@@ -164,5 +170,18 @@ struct WindowRow: View {
         if days > 0 { return L("\(days)日\(h)時間", "\(days)d \(h)h") }
         if h > 0 { return L("\(h)時間\(m)分", "\(h)h \(m)m") }
         return L("\(m)分", "\(m)m")
+    }
+}
+
+struct NoteRow: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, StatusController.rowPadding)
+            .padding(.vertical, 1)
     }
 }
