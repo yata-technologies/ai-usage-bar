@@ -34,24 +34,37 @@ enum ClaudeProvider {
 
     /// `security` コマンド経由で読む。キーチェーン項目の ACL に `security` が入っているので、
     /// アプリ自身が Security.framework で読むときのような許可ダイアログが出ない。
+    ///
+    /// 同じサービス名の項目が複数あることがある（古い版が `acct=unknown` で MCP の OAuth だけを
+    /// 持つ項目を残している等）。`-a` なしだと先に見つかった方が返るので、Claude Code が書く
+    /// ログインユーザー名のアカウントを先に読み、`claudeAiOauth` を持つ項目を採る。
     static func readCredential() throws -> [String: Any] {
+        var found = false
+        for account in [NSUserName(), nil] {
+            guard let data = runSecurity(account: account) else { continue }
+            found = true
+            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let oauth = obj["claudeAiOauth"] as? [String: Any] {
+                return oauth
+            }
+        }
+        if found {
+            throw UsageError.message(L("キーチェーンの内容を読めません", "Could not read the keychain item"))
+        }
+        throw UsageError.message(L("Claude Code のログイン情報がキーチェーンにありません", "Claude Code login not found in the keychain"))
+    }
+
+    private static func runSecurity(account: String?) -> Data? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-        p.arguments = ["find-generic-password", "-s", service, "-w"]
+        p.arguments = ["find-generic-password", "-s", service] + (account.map { ["-a", $0] } ?? []) + ["-w"]
         let out = Pipe()
         p.standardOutput = out
         p.standardError = Pipe()
-        try p.run()
+        guard (try? p.run()) != nil else { return nil }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        guard p.terminationStatus == 0 else {
-            throw UsageError.message(L("Claude Code のログイン情報がキーチェーンにありません", "Claude Code login not found in the keychain"))
-        }
-        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let oauth = obj["claudeAiOauth"] as? [String: Any] else {
-            throw UsageError.message(L("キーチェーンの内容を読めません", "Could not read the keychain item"))
-        }
-        return oauth
+        return p.terminationStatus == 0 ? data : nil
     }
 
     static func parse(_ json: [String: Any]) -> [UsageWindow] {
