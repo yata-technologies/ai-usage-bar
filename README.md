@@ -2,13 +2,12 @@
 
 A macOS menu bar meter for your **Claude** and **OpenAI (ChatGPT / Codex)** plan usage limits.
 
-```
-▕████░░░░░░▏      ← Claude: highest active limit (orange at 70%, red at 90%)
-▕██░░░░░░░░▏      ← OpenAI
-```
+Choose Claude, Codex, or both in **Displayed Services**. The app remembers your choice.
+One service gets a horizontal bar. Multiple services get vertical bars from left to right in menu order.
+Each bar shows the usage of the active window under the most pressure. Hover for the service, window, percentage and pace, or click for all windows and reset times.
 
-The menu bar shows just a small two-bar gauge (Claude on top, OpenAI below) to keep it narrow; hover for the numbers.
-Click it to see every window (5-hour, weekly, per-model) with a progress bar, reset time and time remaining.
+Color reflects projected usage at reset if the average pace since the window started continues.
+Green means up to 80% projected, yellow means over 80% through 100%, and red means over 100% projected or already at the limit. Gray means the pace is unknown.
 It refreshes every 5 minutes, and when you open the menu if the data is older than a minute.
 The UI is in Japanese when Japanese is your first preferred language in macOS, otherwise English.
 
@@ -62,9 +61,13 @@ in [`yata-technologies/homebrew-apps`](https://github.com/yata-technologies/home
 ## 日本語
 
 Claude と OpenAI（ChatGPT プランの Codex）の**プラン上限に対する使用率**を macOS のメニューバーに出します。
-メニューバーには幅を取らないよう小さなゲージだけを出します（上が Claude・下が OpenAI。各サービスで効いている枠のうち最大の値で、70% で橙・90% で赤。数値はマウスを載せると出ます）。
-クリックすると枠ごと（5時間・週・モデル別）の
-使用率・リセット時刻・残り時間が出ます。5分ごと、およびメニューを開いたとき（前回から1分以上たっていれば）に取り直します。
+メニューの「表示するサービス」で Claude・Codex のうち見たいものを選べます。選択は次回起動時にも引き継がれます。
+1件なら横棒、複数ならメニューと同じ順で左から縦棒が並びます。棒の長さは、有効な枠のうち最も余裕が少ない枠の現在の使用率です。
+マウスを載せるとサービス名・対象枠・使用率・ペースが、クリックすると各枠の詳細とリセット時刻が出ます。
+
+色は、枠の開始から今までの平均ペースを続けた場合のリセット時の予測使用率で決まります。
+80%以下は緑、80%超〜100%以下は黄、100%を超える見込み、またはすでに上限に達していれば赤です。判定できない枠は灰色です。
+5分ごと、およびメニューを開いたとき（前回から1分以上たっていれば）に取り直します。
 表示は macOS の優先言語の先頭が日本語なら日本語、それ以外は英語です。
 
 ### 入れ方

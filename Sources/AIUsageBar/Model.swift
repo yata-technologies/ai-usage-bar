@@ -7,6 +7,37 @@ struct UsageWindow {
     var resetsAt: Date?
     /// その枠が今の利用に効いているか。false はメニューに薄く出し、メニューバーの値には使わない。
     var active: Bool = true
+    var duration: TimeInterval?
+
+    func projectedUsage(at now: Date) -> Double? {
+        guard let duration, duration.isFinite, duration > 0, let resetsAt else { return nil }
+        let remaining = resetsAt.timeIntervalSince(now)
+        guard remaining > 0, remaining <= duration else { return nil }
+        let elapsed = (duration - remaining) / duration
+        if percent == 0 { return 0 }
+        return elapsed > 0 ? percent / elapsed : .infinity
+    }
+
+    func pace(at now: Date) -> Pace {
+        if let resetsAt, resetsAt <= now { return .unknown }
+        if percent >= 100 { return .over }
+        guard let projected = projectedUsage(at: now) else { return .unknown }
+        if projected > 100 { return .over }
+        return projected > 80 ? .tight : .comfortable
+    }
+}
+
+enum Pace: Int {
+    case unknown, comfortable, tight, over
+
+    var label: String {
+        switch self {
+        case .unknown: return L("ペース不明", "Pace unknown")
+        case .comfortable: return L("余裕あり", "On track with room")
+        case .tight: return L("余裕少なめ", "Little room")
+        case .over: return L("上限ペース超過・到達", "Over pace or at limit")
+        }
+    }
 }
 
 /// 1つのサービス（Claude / OpenAI）の取得結果。
@@ -19,16 +50,18 @@ struct ProviderUsage {
     var fetchedAt = Date()
     var error: String?
 
-    /// メニューバーに出す値。効いている枠のうち最大のもの。
-    var headline: Double? {
-        let active = windows.filter(\.active)
-        return (active.isEmpty ? windows : active).map(\.percent).max()
+    func headline(at now: Date) -> UsageWindow? {
+        windows.filter(\.active).map { normalized($0, now: now) }.max { a, b in
+            let left = (a.pace(at: now).rawValue, a.projectedUsage(at: now) ?? 0, a.percent)
+            let right = (b.pace(at: now).rawValue, b.projectedUsage(at: now) ?? 0, b.percent)
+            return left < right
+        }
     }
 }
 
 /// 期限を過ぎた枠は 0% として扱う（取得元が古い場合に備える）。
 func normalized(_ w: UsageWindow, now: Date = Date()) -> UsageWindow {
-    guard let r = w.resetsAt, r < now else { return w }
+    guard let r = w.resetsAt, r <= now else { return w }
     var c = w
     c.percent = 0
     c.resetsAt = nil

@@ -59,7 +59,7 @@ enum CodexProvider {
             guard let w = rl[key] as? [String: Any], let pct = num(w["used_percent"]) else { return nil }
             let secs = num(w["limit_window_seconds"]) ?? 0
             let reset = num(w["reset_at"]).map { Date(timeIntervalSince1970: $0) }
-            return UsageWindow(label: windowLabel(seconds: secs), percent: pct, resetsAt: reset)
+            return UsageWindow(label: windowLabel(seconds: secs), percent: pct, resetsAt: reset, duration: secs)
         }
     }
 
@@ -82,7 +82,7 @@ enum CodexProvider {
                     guard let w = rl[key] as? [String: Any], let pct = num(w["used_percent"]) else { return nil }
                     let mins = num(w["window_minutes"]) ?? 0
                     let reset = num(w["resets_at"]).map { Date(timeIntervalSince1970: $0) }
-                    return UsageWindow(label: windowLabel(seconds: mins * 60), percent: pct, resetsAt: reset)
+                    return UsageWindow(label: windowLabel(seconds: mins * 60), percent: pct, resetsAt: reset, duration: mins * 60)
                 }
                 if !windows.isEmpty { return (windows, rl["plan_type"] as? String, mtime) }
             }
