@@ -76,7 +76,8 @@ enum ClaudeProvider {
                     label: label(for: l),
                     percent: pct,
                     resetsAt: parseISODate(l["resets_at"] as? String),
-                    active: (l["is_active"] as? Bool) ?? true
+                    active: (l["is_active"] as? Bool) ?? true,
+                    duration: duration(for: l)
                 )
             }
         }
@@ -87,7 +88,19 @@ enum ClaudeProvider {
         ]
         return legacy.compactMap { key, label in
             guard let w = json[key] as? [String: Any], let pct = num(w["utilization"]) else { return nil }
-            return UsageWindow(label: label, percent: pct, resetsAt: parseISODate(w["resets_at"] as? String))
+            return UsageWindow(label: label, percent: pct, resetsAt: parseISODate(w["resets_at"] as? String),
+                               duration: key == "five_hour" ? 18_000 : 604_800)
+        }
+    }
+
+    static func duration(for limit: [String: Any]) -> TimeInterval? {
+        if let seconds = num(limit["limit_window_seconds"]), seconds > 0 { return seconds }
+        switch limit["group"] as? String {
+        case "weekly": return 604_800
+        case "daily": return 86_400
+        case "session", "five_hour": return 18_000
+        case "hourly": return 3_600
+        default: return nil
         }
     }
 
@@ -97,7 +110,8 @@ enum ClaudeProvider {
         let base: String
         switch group {
         case "weekly": base = L("週", "Weekly")
-        case "session", "five_hour", "hourly": base = L("5時間", "5-hour")
+        case "hourly": base = L("1時間", "Hourly")
+        case "session", "five_hour": base = L("5時間", "5-hour")
         case "daily": base = L("1日", "Daily")
         default: base = group.isEmpty ? kind : group
         }
