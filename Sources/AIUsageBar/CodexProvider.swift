@@ -16,7 +16,7 @@ enum CodexProvider {
     }
 
     static func fetch() async -> ProviderUsage {
-        var u = ProviderUsage(name: "OpenAI", short: "O")
+        var u = ProviderUsage(id: "codex", name: "OpenAI", short: "O")
         do {
             let json = try await fetchAPI()
             u.plan = json["plan_type"] as? String

@@ -7,6 +7,8 @@ struct UsageWindow {
     var resetsAt: Date?
     /// その枠が今の利用に効いているか。false はメニューに薄く出し、メニューバーの値には使わない。
     var active: Bool = true
+    /// モデルや利用面に限った枠か（「週（Opus）」など）。
+    var scoped: Bool = false
     var duration: TimeInterval?
 
     func projectedUsage(at now: Date) -> Double? {
@@ -40,8 +42,10 @@ enum Pace: Int {
     }
 }
 
-/// 1つのサービス（Claude / OpenAI）の取得結果。
+/// 1つのアカウント（Claude の個人・Team、OpenAI）の取得結果。
 struct ProviderUsage {
+    /// メニューバーに出す対象を覚えておくための識別子（`claude:<組織>` / `codex`）。
+    var id: String
     var name: String
     var short: String
     var plan: String?
@@ -50,8 +54,15 @@ struct ProviderUsage {
     var fetchedAt = Date()
     var error: String?
 
+    /// 「Claude（max）」のようにプランを添えた名前。
+    var title: String {
+        plan.map { L("\(name)（\($0)）", "\(name) (\($0))") } ?? name
+    }
+
+    /// 色を決める枠。有効な枠に加え、モデルに限らない枠（5時間・週全体）は is_active が false でも含める。
+    /// 5時間枠は使っていない間 is_active が false になるが、使い始めればすぐ効くため。
     func headline(at now: Date) -> UsageWindow? {
-        windows.filter(\.active).map { normalized($0, now: now) }.max { a, b in
+        windows.filter { $0.active || !$0.scoped }.map { normalized($0, now: now) }.max { a, b in
             let left = (a.pace(at: now).rawValue, a.projectedUsage(at: now) ?? 0, a.percent)
             let right = (b.pace(at: now).rawValue, b.projectedUsage(at: now) ?? 0, b.percent)
             return left < right

@@ -2,9 +2,9 @@
 
 A macOS menu bar meter for your **Claude** and **OpenAI (ChatGPT / Codex)** plan usage limits.
 
-Choose Claude, Codex, or both in **Displayed Services**. The app remembers your choice.
-One service gets a horizontal bar. Multiple services get vertical bars from left to right in menu order.
-Each bar shows the usage of the active window under the most pressure. Hover for the service, window, percentage and pace, or click for all windows and reset times.
+Every Claude account you are signed in to with Claude Code (e.g. a personal plan and a Team plan via `CLAUDE_CONFIG_DIR`) and Codex are fetched and listed in the menu.
+The menu bar shows a single icon for the account picked in **Show in Menu Bar** (the app remembers it), colored by the window under the most pressure (5-hour, weekly, …).
+Hover for the account, window, percentage and pace, or click for every account's windows and reset times.
 
 Color reflects projected usage at reset if the average pace since the window started continues.
 Green means up to 80% projected, yellow means over 80% through 100%, and red means over 100% projected or already at the limit. Gray means the pace is unknown.
@@ -16,12 +16,16 @@ The UI is in Japanese when Japanese is your first preferred language in macOS, o
 ## Install
 
 ```sh
-brew install yata-technologies/apps/ai-usage-bar
+brew tap yata-technologies/apps
+brew trust yata-technologies/apps    # Homebrew 7+ only loads formulae from taps you trust
+brew install ai-usage-bar
 brew services start ai-usage-bar     # show in the menu bar (and start at login)
 ai-usage-bar --print                 # check from the terminal
 ```
 
 Builds from source; Command Line Tools are enough (no full Xcode needed). macOS 13 or later.
+If Xcode.app is installed, Homebrew requires it to be up to date for your macOS ("Your Xcode … is too outdated");
+update it from the App Store, or delete it if you only need the Command Line Tools.
 
 Upgrade: `brew upgrade ai-usage-bar && brew services restart ai-usage-bar`
 
@@ -31,7 +35,7 @@ You need to be signed in on the same Mac with the CLI of each service you want t
 
 | Provider | Sign-in it reuses | Where it reads from |
 |---|---|---|
-| Claude | Claude Code (`claude` → `/login`; stored in the login keychain as `Claude Code-credentials`) | `api.anthropic.com/api/oauth/usage` |
+| Claude | Claude Code (`claude` → `/login`; stored in the login keychain as `Claude Code-credentials`, or `Claude Code-credentials-xxxxxxxx` per `CLAUDE_CONFIG_DIR`; all are read) | `api.anthropic.com/api/oauth/usage` |
 | OpenAI | Codex CLI with a ChatGPT plan (`codex login`; `~/.codex/auth.json`, honours `CODEX_HOME`) | `chatgpt.com/backend-api/wham/usage`, falling back to the last `rate_limits` in `~/.codex/sessions/**.jsonl` |
 
 A provider you are not signed in to just shows `–`.
@@ -61,8 +65,8 @@ in [`yata-technologies/homebrew-apps`](https://github.com/yata-technologies/home
 ## 日本語
 
 Claude と OpenAI（ChatGPT プランの Codex）の**プラン上限に対する使用率**を macOS のメニューバーに出します。
-メニューの「表示するサービス」で Claude・Codex のうち見たいものを選べます。選択は次回起動時にも引き継がれます。
-1件なら横棒、複数ならメニューと同じ順で左から縦棒が並びます。棒の長さは、有効な枠のうち最も余裕が少ない枠の現在の使用率です。
+Claude Code でログインしている Claude のアカウント（`CLAUDE_CONFIG_DIR` で分けた個人プランと Team など）と Codex を全部取得し、メニューに並べます。
+メニューバーには「メニューバーに出す」で選んだアカウントのアイコンを1つだけ出し、5時間・週などの枠のうち最も余裕が少ない枠のペースで色を付けます（選択は次回起動時にも引き継がれます）。
 マウスを載せるとサービス名・対象枠・使用率・ペースが、クリックすると各枠の詳細とリセット時刻が出ます。
 
 色は、枠の開始から今までの平均ペースを続けた場合のリセット時の予測使用率で決まります。
@@ -73,18 +77,22 @@ Claude と OpenAI（ChatGPT プランの Codex）の**プラン上限に対す�
 ### 入れ方
 
 ```sh
-brew install yata-technologies/apps/ai-usage-bar
+brew tap yata-technologies/apps
+brew trust yata-technologies/apps    # Homebrew 7 以降は信頼した tap の Formula しか読まない
+brew install ai-usage-bar
 brew services start ai-usage-bar     # メニューバーに常駐（ログイン時にも起動）
 ai-usage-bar --print                 # 端末で確かめる
 ```
 
 ソースからビルドします。Xcode 本体は不要（Command Line Tools で足ります）。macOS 13 以降。
+Xcode.app が入っている場合は、macOS に合った版でないと Homebrew が止まります（「Your Xcode … is too outdated」）。
+App Store で更新するか、Command Line Tools だけで足りるなら Xcode.app を消してください。
 
 ### 前提
 
 同じ Mac で、見たいサービスの CLI にログインしていること。
 
-- Claude: Claude Code にログイン済み（キーチェーンの `Claude Code-credentials`）
+- Claude: Claude Code にログイン済み（キーチェーンの `Claude Code-credentials`、`CLAUDE_CONFIG_DIR` ごとの `Claude Code-credentials-xxxxxxxx` も全部読みます）
 - OpenAI: Codex CLI に ChatGPT プランでログイン済み（`~/.codex/auth.json`）
 
 ログインしていないサービスは `–` になります。

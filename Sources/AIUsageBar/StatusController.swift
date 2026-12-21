@@ -1,32 +1,16 @@
 import AppKit
 import SwiftUI
 
-private enum Service: String, CaseIterable {
-    case claude, codex
-
-    var name: String {
-        switch self {
-        case .claude: return "Claude"
-        case .codex: return "Codex"
-        }
-    }
-
-    func fetch() async -> ProviderUsage {
-        switch self {
-        case .claude: return await ClaudeProvider.fetch()
-        case .codex: return await CodexProvider.fetch()
-        }
-    }
-}
-
 @MainActor
 final class StatusController: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
-    private static let selectionKey = "displayedServices"
-    private var selected: [Service]
-    private var results: [Service: ProviderUsage] = [:]
-    private var generation = 0
+    private static let selectionKey = "menuBarTarget"
+    private static let legacySelectionKey = "displayedServices"
+    /// メニューバーに出すアカウントの id（`claude:<組織>` / `codex`）。`claude` は「最初の Claude」。
+    private var selectedID: String
+    /// 取得した全アカウント。Claude（キーチェーン順）、OpenAI の順。
+    private var results: [ProviderUsage] = []
     private var lastRefresh = Date.distantPast
     private var timer: Timer?
     private var refreshing = false
@@ -34,9 +18,10 @@ final class StatusController: NSObject, NSMenuDelegate {
     static let interval: TimeInterval = 300
 
     override init() {
-        let saved = UserDefaults.standard.stringArray(forKey: Self.selectionKey)
-        let restored = Service.allCases.filter { saved?.contains($0.rawValue) == true }
-        selected = restored.isEmpty ? Service.allCases : restored
+        let defaults = UserDefaults.standard
+        selectedID = defaults.string(forKey: Self.selectionKey)
+            ?? defaults.stringArray(forKey: Self.legacySelectionKey)?.first
+            ?? "claude"
         super.init()
         menu.delegate = self
         item.menu = menu
@@ -52,18 +37,10 @@ final class StatusController: NSObject, NSMenuDelegate {
     func refresh() async {
         guard !refreshing else { return }
         refreshing = true
-        let version = generation
-        let fetched = await withTaskGroup(of: (Service, ProviderUsage).self) { group in
-            for service in selected {
-                group.addTask { (service, await service.fetch()) }
-            }
-            var values: [Service: ProviderUsage] = [:]
-            for await (service, value) in group { values[service] = value }
-            return values
-        }
-        guard generation == version else { return }
+        async let claude = ClaudeProvider.fetchAll()
+        async let codex = CodexProvider.fetch()
+        results = await claude + [codex]
         refreshing = false
-        results = fetched
         lastRefresh = Date()
         updateIcon()
         rebuildMenu()
@@ -76,46 +53,46 @@ final class StatusController: NSObject, NSMenuDelegate {
         }
     }
 
+    /// メニューバーに出すアカウント。保存した id が無くなっていれば同じサービスの最初、なければ先頭。
+    private var current: ProviderUsage? {
+        if let r = results.first(where: { $0.id == selectedID }) { return r }
+        let service = selectedID.split(separator: ":").first.map(String.init) ?? selectedID
+        return results.first { $0.id.hasPrefix(service) } ?? results.first
+    }
+
     private func updateIcon() {
         let now = Date()
-        let windows = selected.map { results[$0]?.headline(at: now) }
-        let summary = zip(selected, windows).map { service, window in
-            guard let window else { return "\(service.name) –" }
-            return "\(service.name) · \(window.label) \(Int(window.percent.rounded()))% · \(window.pace(at: now).label)"
-        }.joined(separator: "\n")
-        let image = Self.gauge(windows, at: now)
+        let target = current
+        let window = target?.error == nil ? target?.headline(at: now) : nil
+        let pace = window?.pace(at: now) ?? .unknown
+        var summary: String
+        if let target {
+            summary = target.title
+            if let window {
+                summary += " · \(window.label) \(Int(window.percent.rounded()))% · \(pace.label)"
+            } else if let e = target.error {
+                summary += " · \(e)"
+            } else {
+                summary += " –"
+            }
+        } else {
+            summary = L("取得中…", "Loading…")
+        }
+        let image = Self.icon(for: target?.id ?? selectedID, color: Self.color(for: pace))
         image.accessibilityDescription = summary
         item.button?.image = image
         item.button?.toolTip = summary
     }
 
-    /// 単独なら横棒、複数ならメニューと同じ順で縦棒を横に並べる。
-    static func gauge(_ windows: [UsageWindow?], at now: Date) -> NSImage {
-        let single = windows.count == 1
-        let width: CGFloat = single ? 22 : 8
-        let height: CGFloat = single ? 8 : 16
-        let size = NSSize(width: CGFloat(windows.count) * (width + 3) - 3, height: height)
-        return NSImage(size: size, flipped: false) { _ in
-            for (index, window) in windows.enumerated() {
-                let frame = NSRect(x: CGFloat(index) * (width + 3) + 0.5, y: 0.5,
-                                   width: width - 1, height: height - 1)
-                let outline = NSBezierPath(roundedRect: frame, xRadius: 2, yRadius: 2)
-                let color = Self.color(for: window?.pace(at: now) ?? .unknown)
-                color.setStroke()
-                outline.stroke()
-                guard let window, window.percent > 0 else { continue }
-                var fill = frame
-                let fraction = min(window.percent, 100) / 100
-                if single { fill.size.width = max(1, frame.width * fraction) }
-                else { fill.size.height = max(1, frame.height * fraction) }
-                NSGraphicsContext.saveGraphicsState()
-                outline.addClip()
-                color.setFill()
-                NSBezierPath(rect: fill).fill()
-                NSGraphicsContext.restoreGraphicsState()
-            }
-            return true
-        }
+    /// サービスのアイコンをペースの色で塗ったもの。色を残すため template にはしない。
+    static func icon(for id: String, color: NSColor) -> NSImage {
+        let symbol = id.hasPrefix("codex") ? "hexagon.fill" : "sparkle"
+        let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) ?? NSImage(size: NSSize(width: 16, height: 16))
+        image.isTemplate = false
+        return image
     }
 
     nonisolated static func color(for pace: Pace) -> NSColor {
@@ -130,12 +107,14 @@ final class StatusController: NSObject, NSMenuDelegate {
     private func rebuildMenu() {
         menu.removeAllItems()
         let now = Date()
-        for service in selected {
-            guard let r = results[service] else {
-                menu.addItem(note("\(service.name) · " + L("取得中…", "Loading…")))
-                continue
-            }
-            let title = r.plan.map { L("\(service.name)（\($0)）", "\(service.name) (\($0))") } ?? service.name
+        if results.isEmpty {
+            menu.addItem(note(L("取得中…", "Loading…")))
+            menu.addItem(.separator())
+        }
+        let shownID = current?.id
+        for r in results {
+            let mark = r.id == shownID ? " ●" : ""
+            let title = r.title + mark
             let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             header.attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
             menu.addItem(header)
@@ -156,19 +135,19 @@ final class StatusController: NSObject, NSMenuDelegate {
             }
             menu.addItem(.separator())
         }
-        let choose = NSMenuItem(title: L("表示するサービス", "Displayed Services"), action: nil, keyEquivalent: "")
-        let options = NSMenu()
-        options.autoenablesItems = false
-        for service in Service.allCases {
-            let option = NSMenuItem(title: service.name, action: #selector(toggleService(_:)), keyEquivalent: "")
-            option.representedObject = service.rawValue
-            option.target = self
-            option.state = selected.contains(service) ? .on : .off
-            option.isEnabled = selected != [service]
-            options.addItem(option)
+        if !results.isEmpty {
+            let choose = NSMenuItem(title: L("メニューバーに出す", "Show in Menu Bar"), action: nil, keyEquivalent: "")
+            let options = NSMenu()
+            for r in results {
+                let option = NSMenuItem(title: r.title, action: #selector(selectTarget(_:)), keyEquivalent: "")
+                option.representedObject = r.id
+                option.target = self
+                option.state = r.id == shownID ? .on : .off
+                options.addItem(option)
+            }
+            choose.submenu = options
+            menu.addItem(choose)
         }
-        choose.submenu = options
-        menu.addItem(choose)
         let reload = NSMenuItem(title: L("今すぐ更新", "Refresh Now"), action: #selector(reloadNow), keyEquivalent: "r")
         reload.target = self
         menu.addItem(reload)
@@ -194,16 +173,12 @@ final class StatusController: NSObject, NSMenuDelegate {
     nonisolated static let menuWidth: CGFloat = 200
     nonisolated static let rowPadding: CGFloat = 14
 
-    @objc private func toggleService(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String, let service = Service(rawValue: id),
-              selected != [service] else { return }
-        selected = Service.allCases.filter { $0 == service ? !selected.contains($0) : selected.contains($0) }
-        UserDefaults.standard.set(selected.map(\.rawValue), forKey: Self.selectionKey)
-        generation += 1
-        refreshing = false
+    @objc private func selectTarget(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        selectedID = id
+        UserDefaults.standard.set(id, forKey: Self.selectionKey)
         updateIcon()
         rebuildMenu()
-        Task { await refresh() }
     }
 
     @objc private func reloadNow() {
