@@ -6,11 +6,9 @@ final class StatusController: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private static let selectionKey = "menuBarTargets"
-    private static let legacySelectionKeys = ["menuBarTarget", "displayedServices"]
     /// メニューバーに並べられる最大数。それより多いと見づらくなる。
     static let maxShown = 3
     /// メニューバーに出すアカウントの id（`claude:<組織>` / `codex`）。nil なら先頭から maxShown 件。
-    /// `claude` / `codex` だけの id は旧設定の名残で、そのサービスの最初のアカウントを指す。
     private var selectedIDs: [String]?
     private var results: [ProviderUsage] = []
     private var lastRefresh = Date.distantPast
@@ -21,9 +19,8 @@ final class StatusController: NSObject, NSMenuDelegate {
 
     override init() {
         let defaults = UserDefaults.standard
+        // 旧設定（displayedServices など）は1件ずつの選び方だったので引き継がず、先頭から3件を出す。
         selectedIDs = defaults.stringArray(forKey: Self.selectionKey)
-            ?? defaults.string(forKey: Self.legacySelectionKeys[0]).map { [$0] }
-            ?? defaults.stringArray(forKey: Self.legacySelectionKeys[1])
         super.init()
         menu.delegate = self
         item.menu = menu
@@ -58,12 +55,8 @@ final class StatusController: NSObject, NSMenuDelegate {
     /// メニューバーに出すアカウント（メニューと同じ順、最大 maxShown 件）。
     private var shown: [ProviderUsage] {
         guard let ids = selectedIDs else { return Array(results.prefix(Self.maxShown)) }
-        // id が無くなっていれば読み飛ばす。`claude` のような旧い id はそのサービスの最初のアカウント。
-        let matched = Set(ids.compactMap { id in
-            results.first { $0.id == id }?.id
-                ?? (id.contains(":") ? nil : results.first { $0.id.hasPrefix(id) }?.id)
-        })
-        let picked = results.filter { matched.contains($0.id) }
+        // 無くなった id は読み飛ばし、メニューと同じ順にする。
+        let picked = results.filter { ids.contains($0.id) }
         return picked.isEmpty ? Array(results.prefix(1)) : Array(picked.prefix(Self.maxShown))
     }
 
