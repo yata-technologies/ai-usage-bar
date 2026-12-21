@@ -3,10 +3,11 @@
 A macOS menu bar meter for your **Claude** and **OpenAI (ChatGPT / Codex)** plan usage limits.
 
 Every Claude account you are signed in to with Claude Code (e.g. a personal plan and a Team plan via `CLAUDE_CONFIG_DIR`) and Codex are fetched and listed in the menu.
-The menu bar shows a single icon for the account picked in **Show in Menu Bar** (the app remembers it), colored by the window under the most pressure (5-hour, weekly, …).
-Hover for the account, window, percentage and pace, or click for every account's windows and reset times.
+The menu bar shows up to 3 accounts picked in **Show in Menu Bar** (the app remembers them), each as a letter (Claude plan initial such as `M` / `T`, `O` for OpenAI) and a small vertical tank.
+The tank uses the window under the most pressure (5-hour, weekly, …) and shows the room left **relative to now**: how much of the time-proportional budget so far is still unused. Full means you can use plenty more; empty means you are at or over pace.
+Hover for each account's window, percentage and pace, or click for every account's windows and reset times.
 
-Color reflects projected usage at reset if the average pace since the window started continues.
+Color reflects projected usage at reset if the average pace since the window started continues (equivalently, usage against the budget so far).
 Green means up to 80% projected, yellow means over 80% through 100%, and red means over 100% projected or already at the limit. Gray means the pace is unknown.
 It refreshes every 5 minutes, and when you open the menu if the data is older than a minute.
 The UI is in Japanese when Japanese is your first preferred language in macOS, otherwise English.
@@ -66,10 +67,11 @@ in [`yata-technologies/homebrew-apps`](https://github.com/yata-technologies/home
 
 Claude と OpenAI（ChatGPT プランの Codex）の**プラン上限に対する使用率**を macOS のメニューバーに出します。
 Claude Code でログインしている Claude のアカウント（`CLAUDE_CONFIG_DIR` で分けた個人プランと Team など）と Codex を全部取得し、メニューに並べます。
-メニューバーには「メニューバーに出す」で選んだアカウントのアイコンを1つだけ出し、5時間・週などの枠のうち最も余裕が少ない枠のペースで色を付けます（選択は次回起動時にも引き継がれます）。
-マウスを載せるとサービス名・対象枠・使用率・ペースが、クリックすると各枠の詳細とリセット時刻が出ます。
+メニューバーには「メニューバーに出す」で選んだアカウントを最大3件まで、頭文字（Claude はプランの頭文字 `M` / `T` など、OpenAI は `O`）と縦の小さなタンクで並べます（選択は次回起動時にも引き継がれます）。
+タンクは5時間・週などの枠のうち最も余裕が少ない枠について、**今の時点での相対的な空き**を示します。枠の経過割合ぶん使ってよい量（目安）に対して、まだ使っていない割合です。満タンならまだ使え、空なら目安どおりか使い過ぎです。
+マウスを載せると各アカウントの対象枠・使用率・ペースが、クリックすると各枠の詳細とリセット時刻が出ます。
 
-色は、枠の開始から今までの平均ペースを続けた場合のリセット時の予測使用率で決まります。
+色は、枠の開始から今までの平均ペースを続けた場合のリセット時の予測使用率（＝目安に対する使用量）で決まります。
 80%以下は緑、80%超〜100%以下は黄、100%を超える見込み、またはすでに上限に達していれば赤です。判定できない枠は灰色です。
 5分ごと、およびメニューを開いたとき（前回から1分以上たっていれば）に取り直します。
 表示は macOS の優先言語の先頭が日本語なら日本語、それ以外は英語です。

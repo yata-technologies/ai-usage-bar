@@ -5,11 +5,13 @@ import SwiftUI
 final class StatusController: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
-    private static let selectionKey = "menuBarTarget"
-    private static let legacySelectionKey = "displayedServices"
-    /// メニューバーに出すアカウントの id（`claude:<組織>` / `codex`）。`claude` は「最初の Claude」。
-    private var selectedID: String
-    /// 取得した全アカウント。Claude（キーチェーン順）、OpenAI の順。
+    private static let selectionKey = "menuBarTargets"
+    private static let legacySelectionKeys = ["menuBarTarget", "displayedServices"]
+    /// メニューバーに並べられる最大数。それより多いと見づらくなる。
+    static let maxShown = 3
+    /// メニューバーに出すアカウントの id（`claude:<組織>` / `codex`）。nil なら先頭から maxShown 件。
+    /// `claude` / `codex` だけの id は旧設定の名残で、そのサービスの最初のアカウントを指す。
+    private var selectedIDs: [String]?
     private var results: [ProviderUsage] = []
     private var lastRefresh = Date.distantPast
     private var timer: Timer?
@@ -19,9 +21,9 @@ final class StatusController: NSObject, NSMenuDelegate {
 
     override init() {
         let defaults = UserDefaults.standard
-        selectedID = defaults.string(forKey: Self.selectionKey)
-            ?? defaults.stringArray(forKey: Self.legacySelectionKey)?.first
-            ?? "claude"
+        selectedIDs = defaults.stringArray(forKey: Self.selectionKey)
+            ?? defaults.string(forKey: Self.legacySelectionKeys[0]).map { [$0] }
+            ?? defaults.stringArray(forKey: Self.legacySelectionKeys[1])
         super.init()
         menu.delegate = self
         item.menu = menu
@@ -53,44 +55,72 @@ final class StatusController: NSObject, NSMenuDelegate {
         }
     }
 
-    /// メニューバーに出すアカウント。保存した id が無くなっていれば同じサービスの最初、なければ先頭。
-    private var current: ProviderUsage? {
-        if let r = results.first(where: { $0.id == selectedID }) { return r }
-        let service = selectedID.split(separator: ":").first.map(String.init) ?? selectedID
-        return results.first { $0.id.hasPrefix(service) } ?? results.first
+    /// メニューバーに出すアカウント（メニューと同じ順、最大 maxShown 件）。
+    private var shown: [ProviderUsage] {
+        guard let ids = selectedIDs else { return Array(results.prefix(Self.maxShown)) }
+        // id が無くなっていれば読み飛ばす。`claude` のような旧い id はそのサービスの最初のアカウント。
+        let matched = Set(ids.compactMap { id in
+            results.first { $0.id == id }?.id
+                ?? (id.contains(":") ? nil : results.first { $0.id.hasPrefix(id) }?.id)
+        })
+        let picked = results.filter { matched.contains($0.id) }
+        return picked.isEmpty ? Array(results.prefix(1)) : Array(picked.prefix(Self.maxShown))
     }
 
     private func updateIcon() {
         let now = Date()
-        let target = current
-        let window = target?.error == nil ? target?.headline(at: now) : nil
-        let pace = window?.pace(at: now) ?? .unknown
-        var summary: String
-        if let target {
-            summary = target.title
-            if let window {
-                summary += " · \(window.label) \(Int(window.percent.rounded()))% · \(pace.label)"
-            } else if let e = target.error {
-                summary += " · \(e)"
-            } else {
-                summary += " –"
-            }
-        } else {
-            summary = L("取得中…", "Loading…")
-        }
-        let image = Self.icon(for: target?.id ?? selectedID, color: Self.color(for: pace))
+        let items = shown
+        let summary = items.isEmpty ? L("取得中…", "Loading…") : items.map { Self.summary($0, at: now) }.joined(separator: "\n")
+        let image = Self.tanks(items, at: now)
         image.accessibilityDescription = summary
         item.button?.image = image
         item.button?.toolTip = summary
     }
 
-    /// サービスのアイコンをペースの色で塗ったもの。色を残すため template にはしない。
-    static func icon(for id: String, color: NSColor) -> NSImage {
-        let symbol = id.hasPrefix("codex") ? "hexagon.fill" : "sparkle"
-        let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(config) ?? NSImage(size: NSSize(width: 16, height: 16))
+    static func summary(_ r: ProviderUsage, at now: Date) -> String {
+        if let e = r.error { return "\(r.badge) \(r.title) · \(e)" }
+        guard let w = r.headline(at: now) else { return "\(r.badge) \(r.title) –" }
+        var s = "\(r.badge) \(r.title) · \(w.label) \(Int(w.percent.rounded()))%"
+        if let ratio = w.budgetRatio(at: now) { s += " · " + L("目安の\(Int((ratio * 100).rounded()))%", "\(Int((ratio * 100).rounded()))% of pace") }
+        return s + " · \(w.pace(at: now).label)"
+    }
+
+    /// アカウントごとに「頭文字 + 縦のタンク」を左から並べる。
+    /// タンクの水位は今の時点での相対的な空き（目安に対してまだ使える割合）、色は安全・注意・危険。
+    /// 文字やタンクの色を残すため template にはしない。
+    static func tanks(_ items: [ProviderUsage], at now: Date) -> NSImage {
+        let height: CGFloat = 16, tankWidth: CGFloat = 6, letterWidth: CGFloat = 8, gap: CGFloat = 5
+        let unit = letterWidth + tankWidth
+        let count = max(items.count, 1)
+        let size = NSSize(width: CGFloat(count) * (unit + gap) - gap, height: height)
+        let image = NSImage(size: size, flipped: false) { _ in
+            let font = NSFont.systemFont(ofSize: 10, weight: .semibold)
+            for i in 0..<count {
+                let r = i < items.count ? items[i] : nil
+                let x = CGFloat(i) * (unit + gap)
+                let window = r?.error == nil ? r?.headline(at: now) : nil
+                let color = Self.color(for: window?.pace(at: now) ?? .unknown)
+                let letter = NSAttributedString(string: r?.badge ?? "–", attributes: [.font: font, .foregroundColor: NSColor.labelColor])
+                let ls = letter.size()
+                letter.draw(at: NSPoint(x: x + (letterWidth - ls.width) / 2 - 0.5, y: (height - ls.height) / 2))
+                let frame = NSRect(x: x + letterWidth + 0.5, y: 0.5, width: tankWidth - 1, height: height - 1)
+                let outline = NSBezierPath(roundedRect: frame, xRadius: 1.5, yRadius: 1.5)
+                color.setStroke()
+                outline.lineWidth = 1
+                outline.stroke()
+                guard let window else { continue }
+                let room = window.room(at: now)
+                guard room > 0 else { continue }
+                var fill = frame
+                fill.size.height = max(1, frame.height * room)
+                NSGraphicsContext.saveGraphicsState()
+                outline.addClip()
+                color.setFill()
+                NSBezierPath(rect: fill).fill()
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            return true
+        }
         image.isTemplate = false
         return image
     }
@@ -111,10 +141,9 @@ final class StatusController: NSObject, NSMenuDelegate {
             menu.addItem(note(L("取得中…", "Loading…")))
             menu.addItem(.separator())
         }
-        let shownID = current?.id
+        let shownIDs = shown.map(\.id)
         for r in results {
-            let mark = r.id == shownID ? " ●" : ""
-            let title = r.title + mark
+            let title = shownIDs.contains(r.id) ? "\(r.badge) · \(r.title)" : r.title
             let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             header.attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
             menu.addItem(header)
@@ -138,11 +167,16 @@ final class StatusController: NSObject, NSMenuDelegate {
         if !results.isEmpty {
             let choose = NSMenuItem(title: L("メニューバーに出す", "Show in Menu Bar"), action: nil, keyEquivalent: "")
             let options = NSMenu()
+            options.autoenablesItems = false
+            options.addItem(note(L("最大\(Self.maxShown)件まで", "Up to \(Self.maxShown)")))
             for r in results {
-                let option = NSMenuItem(title: r.title, action: #selector(selectTarget(_:)), keyEquivalent: "")
+                let option = NSMenuItem(title: "\(r.badge) · \(r.title)", action: #selector(toggleTarget(_:)), keyEquivalent: "")
                 option.representedObject = r.id
                 option.target = self
-                option.state = r.id == shownID ? .on : .off
+                let on = shownIDs.contains(r.id)
+                option.state = on ? .on : .off
+                // 最後の1件は外せない。上限に達したら残りは選べない。
+                option.isEnabled = on ? shownIDs.count > 1 : shownIDs.count < Self.maxShown
                 options.addItem(option)
             }
             choose.submenu = options
@@ -173,10 +207,20 @@ final class StatusController: NSObject, NSMenuDelegate {
     nonisolated static let menuWidth: CGFloat = 200
     nonisolated static let rowPadding: CGFloat = 14
 
-    @objc private func selectTarget(_ sender: NSMenuItem) {
+    @objc private func toggleTarget(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        selectedID = id
-        UserDefaults.standard.set(id, forKey: Self.selectionKey)
+        var ids = shown.map(\.id)
+        if let i = ids.firstIndex(of: id) {
+            guard ids.count > 1 else { return }
+            ids.remove(at: i)
+        } else {
+            guard ids.count < Self.maxShown else { return }
+            ids.append(id)
+        }
+        // メニューと同じ順に揃える。
+        ids = results.map(\.id).filter(ids.contains)
+        selectedIDs = ids
+        UserDefaults.standard.set(ids, forKey: Self.selectionKey)
         updateIcon()
         rebuildMenu()
     }
@@ -200,7 +244,7 @@ struct WindowRow: View {
             .font(.system(size: 12))
             ProgressView(value: min(window.percent, 100), total: 100)
                 .tint(Color(nsColor: StatusController.color(for: window.pace(at: now))))
-            Text(window.pace(at: now).label)
+            Text(paceText)
                 .font(.system(size: 10)).foregroundStyle(.secondary)
             if let r = window.resetsAt {
                 Text("↻ \(shortTime(from: r)) · " + L("あと\(remaining(r))", "in \(remaining(r))"))
@@ -210,6 +254,14 @@ struct WindowRow: View {
         .padding(.horizontal, StatusController.rowPadding)
         .padding(.vertical, 2)
         .opacity(window.active ? 1 : 0.5)
+    }
+
+    /// 「余裕あり · 目安の45%」。目安は、枠の経過割合ぶん使った場合の量。
+    var paceText: String {
+        let label = window.pace(at: now).label
+        guard let ratio = window.budgetRatio(at: now) else { return label }
+        let pct = Int((ratio * 100).rounded())
+        return label + " · " + L("目安の\(pct)%", "\(pct)% of pace")
     }
 
     func remaining(_ d: Date) -> String {

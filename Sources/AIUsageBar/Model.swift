@@ -20,6 +20,19 @@ struct UsageWindow {
         return elapsed > 0 ? percent / elapsed : .infinity
     }
 
+    /// 今の時点の目安（枠の経過割合ぶん使ってよい量）に対する使用量の割合。1 で目安どおり。
+    func budgetRatio(at now: Date) -> Double? {
+        projectedUsage(at: now).map { $0 / 100 }
+    }
+
+    /// 今の時点での相対的な空き（0〜1）。目安に対してまだ使える割合で、目安を超えていれば 0。
+    /// ペースが分からない枠は、上限に対する残り（100% − 使用率）で代える。
+    func room(at now: Date) -> Double {
+        if percent >= 100 { return 0 }
+        if let ratio = budgetRatio(at: now) { return max(0, min(1, 1 - ratio)) }
+        return max(0, min(1, 1 - percent / 100))
+    }
+
     func pace(at now: Date) -> Pace {
         if let resetsAt, resetsAt <= now { return .unknown }
         if percent >= 100 { return .over }
@@ -53,6 +66,12 @@ struct ProviderUsage {
     var source: String = ""
     var fetchedAt = Date()
     var error: String?
+
+    /// メニューバーで各タンクの横に出す1文字。Claude はプランの頭文字（max → M、team → T）。
+    var badge: String {
+        if name == "Claude", let p = plan?.first { return String(p).uppercased() }
+        return String(name.prefix(1))
+    }
 
     /// 「Claude（max）」のようにプランを添えた名前。
     var title: String {
