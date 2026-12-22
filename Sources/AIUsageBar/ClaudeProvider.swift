@@ -62,10 +62,16 @@ enum ClaudeProvider {
     static func readCredentials() -> [(id: String, oauth: [String: Any])] {
         var found: [(id: String, oauth: [String: Any])] = []
         for name in credentialServices() {
-            guard let data = run(["find-generic-password", "-s", name, "-w"]),
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let oauth = obj["claudeAiOauth"] as? [String: Any],
-                  oauth["accessToken"] is String else { continue }
+            // 同じサービス名で acct=unknown（MCP の情報だけ）と acct=<ユーザー名> の2つがあることがある。
+            // -a なしだと前者が返るので、Claude Code が書くログインユーザー名のほうを先に読む。
+            let oauth = [["-a", NSUserName()], []].lazy.compactMap { account -> [String: Any]? in
+                guard let data = run(["find-generic-password", "-s", name] + account + ["-w"]),
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let oauth = obj["claudeAiOauth"] as? [String: Any],
+                      oauth["accessToken"] is String else { return nil }
+                return oauth
+            }.first
+            guard let oauth else { continue }
             let id = "claude:" + ((oauth["organizationUuid"] as? String) ?? name)
             if let i = found.firstIndex(where: { $0.id == id }) {
                 if (num(oauth["expiresAt"]) ?? 0) > (num(found[i].oauth["expiresAt"]) ?? 0) { found[i].oauth = oauth }
