@@ -11,10 +11,12 @@ if args.contains("--version") {
 if args.contains("--print") {
     let sema = DispatchSemaphore(value: 0)
     Task {
-        async let c = ClaudeProvider.fetch()
+        async let c = ClaudeProvider.fetchAll()
         async let o = CodexProvider.fetch()
-        for r in await [c, o] {
-            print("\(r.name) plan=\(r.plan ?? "-") source=\(r.source)")
+        let now = Date()
+        for r in await c + [o] {
+            let pace = r.headline(at: now)?.pace(at: now).label ?? "-"
+            print("\(r.name) plan=\(r.plan ?? "-") source=\(r.source) pace=\(pace)")
             if let e = r.error { print("  error: \(e)") }
             for w in r.windows.map({ normalized($0) }) {
                 let reset = w.resetsAt.map { shortTime(from: $0) } ?? "-"

@@ -7,6 +7,8 @@ struct UsageWindow {
     var resetsAt: Date?
     /// その枠が今の利用に効いているか。false はメニューに薄く出し、メニューバーの値には使わない。
     var active: Bool = true
+    /// モデルや利用面に限った枠か（「週（Opus）」など）。
+    var scoped: Bool = false
     var duration: TimeInterval?
 
     func projectedUsage(at now: Date) -> Double? {
@@ -16,6 +18,19 @@ struct UsageWindow {
         let elapsed = (duration - remaining) / duration
         if percent == 0 { return 0 }
         return elapsed > 0 ? percent / elapsed : .infinity
+    }
+
+    /// 今の時点の目安（枠の経過割合ぶん使ってよい量）に対する使用量の割合。1 で目安どおり。
+    func budgetRatio(at now: Date) -> Double? {
+        projectedUsage(at: now).map { $0 / 100 }
+    }
+
+    /// 今の時点での相対的な空き（0〜1）。目安に対してまだ使える割合で、目安を超えていれば 0。
+    /// ペースが分からない枠は、上限に対する残り（100% − 使用率）で代える。
+    func room(at now: Date) -> Double {
+        if percent >= 100 { return 0 }
+        if let ratio = budgetRatio(at: now) { return max(0, min(1, 1 - ratio)) }
+        return max(0, min(1, 1 - percent / 100))
     }
 
     func pace(at now: Date) -> Pace {
@@ -40,8 +55,10 @@ enum Pace: Int {
     }
 }
 
-/// 1つのサービス（Claude / OpenAI）の取得結果。
+/// 1つのアカウント（Claude の個人・Team、OpenAI）の取得結果。
 struct ProviderUsage {
+    /// メニューバーに出す対象を覚えておくための識別子（`claude:<組織>` / `codex`）。
+    var id: String
     var name: String
     var short: String
     var plan: String?
@@ -50,8 +67,21 @@ struct ProviderUsage {
     var fetchedAt = Date()
     var error: String?
 
+    /// メニューバーで各タンクの横に出す1文字。Claude はプランの頭文字（max → M、team → T）。
+    var badge: String {
+        if name == "Claude", let p = plan?.first { return String(p).uppercased() }
+        return String(name.prefix(1))
+    }
+
+    /// 「Claude（max）」のようにプランを添えた名前。
+    var title: String {
+        plan.map { L("\(name)（\($0)）", "\(name) (\($0))") } ?? name
+    }
+
+    /// 色を決める枠。有効な枠に加え、モデルに限らない枠（5時間・週全体）は is_active が false でも含める。
+    /// 5時間枠は使っていない間 is_active が false になるが、使い始めればすぐ効くため。
     func headline(at now: Date) -> UsageWindow? {
-        windows.filter(\.active).map { normalized($0, now: now) }.max { a, b in
+        windows.filter { $0.active || !$0.scoped }.map { normalized($0, now: now) }.max { a, b in
             let left = (a.pace(at: now).rawValue, a.projectedUsage(at: now) ?? 0, a.percent)
             let right = (b.pace(at: now).rawValue, b.projectedUsage(at: now) ?? 0, b.percent)
             return left < right
