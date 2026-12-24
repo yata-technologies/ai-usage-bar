@@ -25,12 +25,13 @@ struct UsageWindow {
         projectedUsage(at: now).map { $0 / 100 }
     }
 
-    /// 今の時点での相対的な空き（0〜1）。目安に対してまだ使える割合で、目安を超えていれば 0。
-    /// ペースが分からない枠は、上限に対する残り（100% − 使用率）で代える。
-    func room(at now: Date) -> Double {
-        if percent >= 100 { return 0 }
-        if let ratio = budgetRatio(at: now) { return max(0, min(1, 1 - ratio)) }
-        return max(0, min(1, 1 - percent / 100))
+    /// 上限に対する残り（0〜100%）。メニューバーのタンクもメニューの横バーも、この量を塗る。
+    var remainingPercent: Double { max(0, min(100, 100 - percent)) }
+
+    /// 「残り60%」。塗りの量と同じ値を文字で示す。
+    var remainingText: String {
+        let pct = Int(remainingPercent.rounded())
+        return L("残り\(pct)%", "\(pct)% left")
     }
 
     func pace(at now: Date) -> Pace {
