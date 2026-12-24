@@ -20,7 +20,7 @@ if args.contains("--print") {
             if let e = r.error { print("  error: \(e)") }
             for w in r.windows.map({ normalized($0) }) {
                 let reset = w.resetsAt.map { shortTime(from: $0) } ?? "-"
-                print(String(format: "  %@ %5.1f%%  reset %@%@", w.label, w.percent, reset, w.active ? "" : "  (inactive)"))
+                print(String(format: "  %@ %@ %5.1f%%  reset %@%@", w.label, L("残り", "left"), w.remainingPercent, reset, w.active ? "" : "  (inactive)"))
             }
         }
         sema.signal()

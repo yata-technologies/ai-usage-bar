@@ -73,13 +73,14 @@ final class StatusController: NSObject, NSMenuDelegate {
     static func summary(_ r: ProviderUsage, at now: Date) -> String {
         if let e = r.error { return "\(r.badge) \(r.title) · \(e)" }
         guard let w = r.headline(at: now) else { return "\(r.badge) \(r.title) –" }
-        var s = "\(r.badge) \(r.title) · \(w.label) \(Int(w.percent.rounded()))%"
+        var s = "\(r.badge) \(r.title) · \(w.label) \(w.remainingText)"
         if let ratio = w.budgetRatio(at: now) { s += " · " + L("目安の\(Int((ratio * 100).rounded()))%", "\(Int((ratio * 100).rounded()))% of pace") }
         return s + " · \(w.pace(at: now).label)"
     }
 
     /// アカウントごとに「頭文字 + 縦のタンク」を左から並べる。
-    /// タンクの水位は今の時点での相対的な空き（目安に対してまだ使える割合）、色は安全・注意・危険。
+    /// タンクの水位は上限に対する残り、色はペース（安全・注意・危険）。
+    /// 残りが無いときは水位が無く色が目立たないので、全体に薄く色を敷く。
     /// 文字やタンクの色を残すため template にはしない。
     static func tanks(_ items: [ProviderUsage], at now: Date) -> NSImage {
         let height: CGFloat = 16, tankWidth: CGFloat = 6, letterWidth: CGFloat = 8, gap: CGFloat = 5
@@ -102,13 +103,12 @@ final class StatusController: NSObject, NSMenuDelegate {
                 outline.lineWidth = 1
                 outline.stroke()
                 guard let window else { continue }
-                let room = window.room(at: now)
-                guard room > 0 else { continue }
+                let left = window.remainingPercent / 100
                 var fill = frame
-                fill.size.height = max(1, frame.height * room)
+                if left > 0 { fill.size.height = max(1, frame.height * left) }
                 NSGraphicsContext.saveGraphicsState()
                 outline.addClip()
-                color.setFill()
+                (left > 0 ? color : color.withAlphaComponent(0.35)).setFill()
                 NSBezierPath(rect: fill).fill()
                 NSGraphicsContext.restoreGraphicsState()
             }
@@ -232,10 +232,10 @@ struct WindowRow: View {
             HStack {
                 Text(window.label)
                 Spacer()
-                Text("\(Int(window.percent.rounded()))%").monospacedDigit().bold()
+                Text(window.remainingText).monospacedDigit().bold()
             }
             .font(.system(size: 12))
-            ProgressView(value: min(window.percent, 100), total: 100)
+            ProgressView(value: window.remainingPercent, total: 100)
                 .tint(Color(nsColor: StatusController.color(for: window.pace(at: now))))
             Text(paceText)
                 .font(.system(size: 10)).foregroundStyle(.secondary)
