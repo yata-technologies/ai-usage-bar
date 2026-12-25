@@ -56,13 +56,14 @@ enum Pace: Int {
     }
 }
 
-/// 1つのアカウント（Claude の個人・Team、OpenAI）の取得結果。
+/// 1つのローカル取得元の使用量。
 struct ProviderUsage {
-    /// メニューバーに出す対象を覚えておくための識別子（`claude:<組織>` / `codex`）。
+    /// メニューバーに出す対象を覚えておくための識別子。
     var id: String
     var name: String
     var short: String
     var plan: String?
+    var profile: String?
     var windows: [UsageWindow] = []
     var source: String = ""
     var fetchedAt = Date()
@@ -76,27 +77,20 @@ struct ProviderUsage {
 
     /// 「Claude（max）」のようにプランを添えた名前。
     var title: String {
-        plan.map { L("\(name)（\($0)）", "\(name) (\($0))") } ?? name
+        (profile ?? plan).map { L("\(name)（\($0)）", "\(name) (\($0))") } ?? name
     }
 
-    /// 色を決める枠。有効な枠に加え、モデルに限らない枠（5時間・週全体）は is_active が false でも含める。
-    /// 5時間枠は使っていない間 is_active が false になるが、使い始めればすぐ効くため。
+    func currentWindows(at now: Date) -> [UsageWindow] {
+        windows.filter { $0.resetsAt.map { $0 > now } ?? true }
+    }
+
     func headline(at now: Date) -> UsageWindow? {
-        windows.filter { $0.active || !$0.scoped }.map { normalized($0, now: now) }.max { a, b in
+        currentWindows(at: now).max { a, b in
             let left = (a.pace(at: now).rawValue, a.projectedUsage(at: now) ?? 0, a.percent)
             let right = (b.pace(at: now).rawValue, b.projectedUsage(at: now) ?? 0, b.percent)
             return left < right
         }
     }
-}
-
-/// 期限を過ぎた枠は 0% として扱う（取得元が古い場合に備える）。
-func normalized(_ w: UsageWindow, now: Date = Date()) -> UsageWindow {
-    guard let r = w.resetsAt, r <= now else { return w }
-    var c = w
-    c.percent = 0
-    c.resetsAt = nil
-    return c
 }
 
 func windowLabel(seconds: Double) -> String {
@@ -117,32 +111,6 @@ func parseISODate(_ s: String?) -> Date? {
     if let d = f.date(from: s) { return d }
     f.formatOptions = [.withInternetDateTime]
     return f.date(from: s)
-}
-
-enum UsageError: LocalizedError {
-    case message(String)
-    var errorDescription: String? {
-        if case .message(let m) = self { return m }
-        return nil
-    }
-}
-
-/// HTTP GET して JSON の辞書を返す。
-func getJSON(_ url: URL, headers: [String: String]) async throws -> [String: Any] {
-    var req = URLRequest(url: url, timeoutInterval: 15)
-    for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-    let (data, resp) = try await URLSession.shared.data(for: req)
-    let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-    if status == 401 || status == 403 {
-        throw UsageError.message(L("認証が切れています（HTTP \(status)）", "Authentication expired (HTTP \(status))"))
-    }
-    guard (200..<300).contains(status) else {
-        throw UsageError.message("HTTP \(status)")
-    }
-    guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        throw UsageError.message(L("応答が JSON の辞書ではありません", "Response is not a JSON object"))
-    }
-    return obj
 }
 
 func num(_ v: Any?) -> Double? {
