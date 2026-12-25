@@ -143,10 +143,11 @@ final class StatusController: NSObject, NSMenuDelegate {
             if let e = r.error {
                 menu.addItem(note("⚠︎ \(e)"))
             }
-            for w in r.windows.map({ normalized($0, now: now) }) {
+            let windows = r.currentWindows(at: now)
+            for w in windows {
                 menu.addItem(viewItem(WindowRow(window: w, now: now)))
             }
-            if r.error == nil && r.windows.isEmpty {
+            if r.error == nil && windows.isEmpty {
                 menu.addItem(note(L("上限の情報がありません", "No limit information")))
             }
             if !r.source.isEmpty {
