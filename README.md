@@ -32,12 +32,16 @@ Upgrade: `brew upgrade ai-usage-bar && brew services restart ai-usage-bar`
 
 ## Local usage sources
 
-- **Claude** reads a snapshot written by Claude Code's [status line](https://code.claude.com/docs/en/statusline#rate-limit-usage). Claude Code documents 5-hour and weekly subscription limits for Pro, Max, and Ultra. The fields can appear after the first API response in an interactive session.
+- **Claude** uses the newer of two local records for each Claude Code profile:
+  - The usage cache Claude Code keeps in `.claude.json` (`~/.claude.json`, plus `.claude.json` inside `~/.claude` and any `~/.claude-*` profile directory). No setup is needed, and it is also updated by apps that run Claude Code without its terminal UI, such as T3 Code. It is not a documented format, so it may change, and it only moves when Claude Code checks your usage.
+  - A snapshot written by Claude Code's [status line](https://code.claude.com/docs/en/statusline#rate-limit-usage) (optional, see below). Claude Code documents 5-hour and weekly subscription limits for Pro, Max, and Ultra. The status line runs only in interactive sessions, so on its own it goes stale if you use Claude Code through another app or `claude -p`.
 - **Codex** reads the latest plan usage recorded under `~/.codex/sessions/` (or `$CODEX_HOME/sessions/`). Use Codex CLI with a ChatGPT plan to populate the log.
 
-The menu shows the time of the local observation. A window whose reset time has passed is hidden until a fresh observation arrives. The app uses only local files and does not read authentication credentials.
+The menu shows the time of the local observation. A window whose reset time has passed is hidden until a fresh observation arrives. The app uses only local files and does not read authentication credentials. From `.claude.json` it uses only the usage cache.
 
-### Set up Claude Code
+### Set up the Claude Code status line (optional)
+
+This adds a documented source that updates during interactive sessions. It is required for profiles whose `CLAUDE_CONFIG_DIR` is not `~/.claude` or `~/.claude-*`.
 
 Add `statusLine` to `~/.claude/settings.json` (or to `settings.json` in each `CLAUDE_CONFIG_DIR` profile). Use the absolute binary path returned by `command -v ai-usage-bar`:
 
@@ -94,12 +98,14 @@ App Store で更新するか、Command Line Tools だけで足りるなら Xcode
 
 ### 取得元と設定
 
-- **Claude** は Claude Code の[公式ステータスライン](https://code.claude.com/docs/en/statusline#rate-limit-usage)が出すデータを使います。公式資料で5時間枠と週次枠の対象として案内されているプランは Pro・Max・Ultra です。対応する枠のデータは、対話セッションで最初の API 応答を受け取った後に届きます。
+- **Claude** は、Claude Code のプロファイルごとに、次の2つのローカル記録のうち新しいほうを使います。
+  - Claude Code が `.claude.json` に残す使用量のキャッシュ（`~/.claude.json` と、`~/.claude`・`~/.claude-*` の中の `.claude.json`）。設定は不要で、T3 Code のように端末の画面を使わずに Claude Code を動かすアプリでも更新されます。公開された形式ではないため変わる可能性があり、Claude Code が使用量を確認したときにだけ更新されます。
+  - Claude Code の[公式ステータスライン](https://code.claude.com/docs/en/statusline#rate-limit-usage)から保存した記録（任意）。公式資料で5時間枠と週次枠の対象として案内されているプランは Pro・Max・Ultra です。ステータスラインは対話セッションでしか動かないため、他のアプリや `claude -p` で使っている間は更新されません。
 - **Codex** は `~/.codex/sessions/`（`CODEX_HOME` を設定済みならその配下）のセッション記録を読みます。ChatGPT プランで Codex CLI を使うと使用量が記録されます。
 
-Claude Code の `~/.claude/settings.json`（プロファイルを分けている場合は各 `CLAUDE_CONFIG_DIR` の `settings.json`）に、上の [設定例](#set-up-claude-code) の `statusLine` を追加してください。コマンドには `command -v ai-usage-bar` で表示される絶対パスを使います。既存のステータスラインを残す場合は、そのスクリプトで同じ標準入力を記録コマンドにも渡します。設定後、Claude Code を開き直してメッセージを送ると記録が作られます。以前のバージョンで Claude の表示対象を選んでいた場合は、アップグレード後にプロファイルを選び直してください。
+ステータスラインの設定は任意です。`CLAUDE_CONFIG_DIR` が `~/.claude`・`~/.claude-*` 以外のプロファイルでは必要です。設定する場合は、Claude Code の `~/.claude/settings.json`（プロファイルを分けている場合は各 `CLAUDE_CONFIG_DIR` の `settings.json`）に、上の [設定例](#set-up-the-claude-code-status-line-optional) の `statusLine` を追加してください。コマンドには `command -v ai-usage-bar` で表示される絶対パスを使います。既存のステータスラインを残す場合は、そのスクリプトで同じ標準入力を記録コマンドにも渡します。設定後、Claude Code を開き直してメッセージを送ると記録が作られます。以前のバージョンで Claude の表示対象を選んでいた場合は、アップグレード後にプロファイルを選び直してください。
 
-バーが読むのはローカルファイルだけです。認証情報は読み取りません。メニューには記録時刻が表示され、リセット時刻を過ぎた枠は新しい値が記録されるまで非表示になります。
+バーが読むのはローカルファイルだけです。認証情報は読み取りません。`.claude.json` から使うのは使用量のキャッシュだけです。メニューには記録時刻が表示され、リセット時刻を過ぎた枠は新しい値が記録されるまで非表示になります。
 
 ## License
 
