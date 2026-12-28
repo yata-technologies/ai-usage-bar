@@ -84,8 +84,10 @@ struct ProviderUsage {
         windows.filter { $0.resetsAt.map { $0 > now } ?? true }
     }
 
+    /// 色を決める枠。有効な枠に加え、モデルに限らない枠（5時間・週全体）は is_active が false でも含める。
+    /// 5時間枠は使っていない間 is_active が false になるが、使い始めればすぐ効くため。
     func headline(at now: Date) -> UsageWindow? {
-        currentWindows(at: now).max { a, b in
+        currentWindows(at: now).filter { $0.active || !$0.scoped }.max { a, b in
             let left = (a.pace(at: now).rawValue, a.projectedUsage(at: now) ?? 0, a.percent)
             let right = (b.pace(at: now).rawValue, b.projectedUsage(at: now) ?? 0, b.percent)
             return left < right
